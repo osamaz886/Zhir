@@ -1,32 +1,42 @@
 name: Build APK
-
 on:
   push:
   workflow_dispatch:
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - name: Unzip project
-        run: unzip -q Zhir-project.zip -d project
-
+        run: |
+          rm -rf proj && mkdir proj
+          unzip -q Zhir-project-v3.zip -d proj
+          rm -rf proj/.github
+          ls proj
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
-
+          gradle-version: '8.9'
       - name: Build release APK
-        working-directory: project
-        run: gradle assembleRelease --no-daemon
-
+        shell: bash
+        working-directory: proj
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon --console=plain --stacktrace 2>&1 | tee build.log
+      - name: Show error on top
+        if: failure()
+        shell: bash
+        working-directory: proj
+        run: |
+          msg=$(grep -A25 "What went wrong" build.log | head -30 | sed ':a;N;$!ba;s/\n/%0A/g')
+          echo "::error title=ERROR::$msg"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: Zhir-APK
-          path: project/app/build/outputs/apk/release/*.apk
+          name: Zhir-APK-and-log
+          path: |
+            proj/app/build/outputs/apk/release/*.apk
+            proj/build.log
